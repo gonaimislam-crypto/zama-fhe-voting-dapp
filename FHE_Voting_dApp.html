@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zama FHE Encrypted Poll Demo</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .card {
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05), 0 6px 6px rgba(0,0,0,0.03);
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            box-shadow: 0 15px 30px rgba(0,0,0,0.1), 0 8px 8px rgba(0,0,0,0.05);
+        }
+        .fhe-text {
+            color: #007bff; /* Blue for FHE related info */
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex items-center justify-center">
+
+    <div id="app" class="w-full max-w-lg">
+        <header class="text-center mb-10">
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">Private Poll DApp (FHE Demo)</h1>
+            <p class="text-lg text-gray-600">Voting powered by Zama's Fully Homomorphic Encryption (FHE).</p>
+        </header>
+
+        <!-- Status and Architecture Card -->
+        <div class="bg-white card rounded-xl p-6 mb-8 border-t-4 border-blue-500">
+            <h2 class="text-xl font-semibold text-gray-800 mb-3">System Status (Simulation)</h2>
+            <p class="text-sm text-gray-600 mb-2">
+                <span class="font-mono bg-green-100 text-green-700 px-2 py-0.5 rounded">Contract Deployed:</span>
+                <span id="contract-address" class="fhe-text text-xs ml-2">0x0FheVoterC0ntract...</span>
+            </p>
+            <p class="text-sm text-gray-600">
+                <span class="font-mono bg-purple-100 text-purple-700 px-2 py-0.5 rounded">FHE Public Key:</span>
+                <span class="fhe-text text-xs ml-2">Used by clients to encrypt votes.</span>
+            </p>
+        </div>
+
+        <!-- Casting Vote Section -->
+        <div class="bg-white card rounded-xl p-6 mb-8">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">Cast Your Private Vote</h2>
+            <div class="mb-4">
+                <label for="vote-value" class="block text-sm font-medium text-gray-700 mb-1">Your Vote Value (e.g., 1, 5, 10)</label>
+                <input type="number" id="vote-value" value="1" min="1" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+            </div>
+
+            <div id="encryption-display" class="bg-gray-50 p-3 rounded-lg border border-dashed border-gray-300 mb-4 text-center hidden">
+                <p class="text-sm text-gray-500">
+                    <span class="font-medium text-blue-600">Client-Side FHE Encryption:</span>
+                    <br><span id="encrypted-vote-text" class="break-all text-xs font-mono text-gray-800">E[VoteValue]...</span>
+                </p>
+            </div>
+
+            <button onclick="castVote()" id="cast-vote-btn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-150 ease-in-out disabled:bg-gray-400">
+                Submit Encrypted Vote to Contract
+            </button>
+            <p id="vote-status" class="mt-3 text-sm text-green-600"></p>
+        </div>
+
+        <!-- Result Section -->
+        <div class="bg-white card rounded-xl p-6">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">Encrypted Result & Decryption</h2>
+
+            <div class="bg-yellow-50 p-4 rounded-lg mb-4">
+                <p class="text-sm font-medium text-yellow-800">
+                    <span class="fhe-text text-xl">E[Total Votes]:</span>
+                    <br><span id="encrypted-total" class="break-all text-sm font-mono text-yellow-900 mt-1 block">E[0]... (Initial Value)</span>
+                </p>
+            </div>
+
+            <h3 class="text-lg font-semibold text-gray-700 mb-2">Creator Decryption Step (Simulated)</h3>
+            <p class="text-sm text-gray-600 mb-4">
+                The Poll Creator retrieves the **E[Total Votes]** and decrypts it off-chain using their private key, revealing the final tally.
+            </p>
+            <button onclick="decryptResult()" id="decrypt-btn" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition duration-150 ease-in-out">
+                Simulate Creator Decryption
+            </button>
+            <p id="decrypted-result" class="mt-3 text-lg font-bold text-center text-purple-800 hidden"></p>
+        </div>
+    </div>
+
+    <script>
+        // --- Core FHE Simulation Data ---
+        let totalPlaintextVotes = 0;
+        let encryptedTotalVotesCiphertext = 'E[0]...';
+        const votedAddresses = new Set();
+        const MAX_VOTERS = 5;
+
+        // --- Utility Functions ---
+
+        /**
+         * @description Simulates the Zama Client SDK's encryption function.
+         * In a real dApp, this function would use the contract's public key
+         * to generate a verifiable ciphertext.
+         */
+        function simulateEncrypt(value) {
+            // Generates a simulated ciphertext string
+            const hash = btoa(value + Date.now()).substring(0, 32);
+            return `0x${hash}E[${value}]...`;
+        }
+
+        /**
+         * @description Simulates the Zama Client SDK's decryption function.
+         * Only the poll creator with the correct private key can perform this.
+         */
+        function simulateDecrypt(ciphertext) {
+            // For the demo, we use the known plaintext total, which is hidden from the contract.
+            console.log(`Decrypting ${ciphertext}. Result: ${totalPlaintextVotes}`);
+            return `Total votes: ${totalPlaintextVotes}`;
+        }
+
+        // --- dApp Interaction Logic ---
+
+        function updateUI() {
+            document.getElementById('encrypted-total').textContent = encryptedTotalVotesCiphertext;
+            document.getElementById('vote-status').textContent = `${votedAddresses.size} out of ${MAX_VOTERS} simulated users have voted.`;
+
+            // Reset decryption message visibility
+            document.getElementById('decrypted-result').classList.add('hidden');
+        }
+
+        function castVote() {
+            const voteInput = document.getElementById('vote-value');
+            const voteValue = parseInt(voteInput.value);
+            const statusDiv = document.getElementById('vote-status');
+            const encryptedDisplay = document.getElementById('encryption-display');
+            const btn = document.getElementById('cast-vote-btn');
+
+            if (isNaN(voteValue) || voteValue < 1) {
+                statusDiv.textContent = 'Please enter a valid vote (number > 0).';
+                statusDiv.className = 'mt-3 text-sm text-red-600';
+                return;
+            }
+
+            if (votedAddresses.size >= MAX_VOTERS) {
+                statusDiv.textContent = `Demo limit of ${MAX_VOTERS} voters reached. Decrypt the result now!`;
+                statusDiv.className = 'mt-3 text-sm text-red-600';
+                btn.disabled = true;
+                return;
+            }
+
+            // 1. Client-side: Encrypt the vote using the contract's FHE public key
+            const encryptedVote = simulateEncrypt(voteValue);
+
+            document.getElementById('encrypted-vote-text').textContent = encryptedVote;
+            encryptedDisplay.classList.remove('hidden');
+
+            // 2. Transaction Simulation: Send Encrypted Vote to the FHE Contract
+            // Contract Execution: encryptedTotalVotes = encryptedTotalVotes.add(encryptedVote);
+            
+            // SIMULATE ON-CHAIN UPDATE (Homomorphic Addition)
+            totalPlaintextVotes += voteValue; // This is the secret state, only known off-chain
+            encryptedTotalVotesCiphertext = simulateEncrypt(totalPlaintextVotes); // Update the ciphertext
+
+            // SIMULATE SUCCESS AND ADD VOTER
+            votedAddresses.add(Date.now()); // Simulating a unique voter address
+            voteInput.value = '1'; // Reset for next simulated voter
+
+            statusDiv.textContent = '✅ Vote encrypted and submitted! Contract performed FHE addition on E[Total].';
+            statusDiv.className = 'mt-3 text-sm text-green-600';
+            updateUI();
+        }
+
+        function decryptResult() {
+            const decryptedDisplay = document.getElementById('decrypted-result');
+            
+            // 1. Creator calls contract.getEncryptedResult()
+            const ciphertext = encryptedTotalVotesCiphertext;
+            
+            // 2. Creator client-side: Decrypts the result using the FHE private key.
+            const result = simulateDecrypt(ciphertext);
+
+            decryptedDisplay.textContent = `🎊 Decrypted Result: ${result} 🎊`;
+            decryptedDisplay.classList.remove('hidden');
+
+            // Reset state for a new poll simulation
+            totalPlaintextVotes = 0;
+            encryptedTotalVotesCiphertext = 'E[0]...';
+            votedAddresses.clear();
+            document.getElementById('cast-vote-btn').disabled = false;
+
+            document.getElementById('vote-status').textContent = 'Poll concluded. Ready for new votes.';
+            document.getElementById('vote-status').className = 'mt-3 text-sm text-gray-500';
+            document.getElementById('encryption-display').classList.add('hidden');
+
+            updateUI();
+        }
+
+        // Initial setup
+        document.addEventListener('DOMContentLoaded', updateUI);
+    </script>
+</body>
+</html>
+
