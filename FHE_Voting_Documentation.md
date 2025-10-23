@@ -1,0 +1,1 @@
+encryptedTotalVotes = encryptedTotalVotes.add(encryptedVote);
